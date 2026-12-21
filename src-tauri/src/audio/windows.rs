@@ -35,8 +35,8 @@ use windows::{
         },
         System::{
             Com::{
-                CoCreateInstance, CoInitializeEx, CoUninitialize, IAgileObject,
-                StructuredStorage::PROPVARIANT, BLOB, CLSCTX_ALL, COINIT_MULTITHREADED,
+                CoCreateInstance, CoInitializeEx, CoUninitialize, StructuredStorage::PROPVARIANT,
+                BLOB, CLSCTX_ALL, COINIT_MULTITHREADED,
             },
             Threading::{
                 CreateEventW, OpenProcess, QueryFullProcessImageNameW, SetEvent,
@@ -111,7 +111,7 @@ impl Drop for EventHandle {
     }
 }
 
-#[implement(IActivateAudioInterfaceCompletionHandler, IAgileObject)]
+#[implement(IActivateAudioInterfaceCompletionHandler)]
 struct ActivationHandler {
     event: isize,
 }
@@ -379,7 +379,8 @@ fn init_wasapi(
     .into();
 
     // SAFETY: `params` and `prop` remain valid through ActivateAudioInterfaceAsync
-    // and completion wait; `handler` implements IAgileObject as required by WASAPI.
+    // and completion wait; `handler` is agile (#[implement] objects answer
+    // IAgileObject by default), as WASAPI requires.
     let operation = unsafe {
         ActivateAudioInterfaceAsync(
             VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK,
