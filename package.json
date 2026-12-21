@@ -1,0 +1,43 @@
+{
+  "name": "live-hub",
+  "version": "0.2.0",
+  "license": "MIT",
+  "description": "Real-time desktop audio translation powered by Gemini Live Translate & OpenAI Realtime gateways",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/npv2k1/live-hub.git"
+  },
+  "homepage": "https://github.com/npv2k1/live-hub",
+  "type": "module",
+  "packageManager": "pnpm@11.25.0",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "tauri": "tauri",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@tanstack/react-query": "^5",
+    "@tauri-apps/api": "~2.11.0",
+    "react": "^19",
+    "react-dom": "^19",
+    "zustand": "^5",
+    "tailwind-merge": "^3",
+    "class-variance-authority": "^0.7",
+    "clsx": "^2",
+    "lucide-react": "^0.468",
+    "sonner": "^2"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2",
+    "@tailwindcss/vite": "^4",
+    "@tauri-apps/cli": "~2.11.0",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "@vitejs/plugin-react": "^6",
+    "tailwindcss": "^4",
+    "typescript": "~5.9",
+    "vite": "^8",
+    "vitest": "^4"
+  }
+}

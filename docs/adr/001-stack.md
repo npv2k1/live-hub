@@ -1,0 +1,2 @@
+# ADR 001: Tauri + React, Rust media pipeline
+LiveHub uses Tauri 2 with the native OS webview (WKWebView on macOS, WebView2 on Windows). React 19, Vite, and Tailwind render the UI; Zustand stores live session/transcript state and TanStack Query manages IPC data. Specta generates typed commands and events so Rust and TypeScript stay in lockstep. Only Rust connects to translation providers; JavaScript never receives raw API keys. A platform-independent `live-hub-core` crate isolates DSP, anti-stutter buffering, and wire protocols for fast headless testing.
