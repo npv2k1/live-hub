@@ -201,7 +201,7 @@ fn list_sessions() -> Result<Vec<Choice>, AppError> {
                 label: format!("{name} (PID {pid})"),
             });
         }
-        choices.sort_by(|a, b| a.label.to_lowercase().cmp(&b.label.to_lowercase()));
+        choices.sort_by_key(|a| a.label.to_lowercase());
         Ok(choices)
     }
 }
@@ -480,7 +480,7 @@ fn drain_packets(capture: &IAudioCaptureClient, shared: &SharedState) -> Result<
                     let pcm = unsafe {
                         std::slice::from_raw_parts(data.cast::<i16>(), frame_count * CHANNELS)
                     };
-                    for pair in pcm[skip * CHANNELS..].chunks_exact(CHANNELS) {
+                    for pair in pcm[skip * CHANNELS..].as_chunks::<CHANNELS>().0 {
                         let mono = ((f32::from(pair[0]) + f32::from(pair[1])) * 0.5) / 32_768.0;
                         queue.push_back(mono);
                     }

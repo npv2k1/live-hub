@@ -54,6 +54,7 @@ mod native {
             Self::create(id, gain, 24_000, delay_ms, jitter_ms)
         }
 
+        #[cfg(target_os = "macos")]
         pub fn with_rate(id: Option<&str>, gain: f32, input_rate: usize) -> Result<Self, AppError> {
             Self::create(id, gain, input_rate, 0, 0)
         }
