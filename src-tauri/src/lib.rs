@@ -1,5 +1,6 @@
 mod audio;
 mod commands;
+mod computer_use;
 mod config;
 mod credentials;
 mod error;
@@ -41,7 +42,14 @@ fn bindings() -> Builder<Wry> {
             provider_catalog,
             get_request_logs,
             clear_request_logs,
-            export_request_logs
+            export_request_logs,
+            computer_use::computer_permissions,
+            computer_use::computer_request_permissions,
+            computer_use::computer_capture,
+            computer_use::computer_save_key,
+            computer_use::computer_plan,
+            computer_use::computer_approve,
+            computer_use::computer_stop
         ])
         .events(collect_events![
             events::SessionStatus,
@@ -66,6 +74,7 @@ pub fn run() {
     if let Err(e) = tauri::Builder::default()
         .plugin(tauri_plugin_store::Builder::new().build())
         .manage(session::Sessions::default())
+        .manage(computer_use::ComputerUse::default())
         .manage(Arc::new(request_log::RequestLogs::default()))
         .invoke_handler(ipc.invoke_handler())
         .setup(move |app| {

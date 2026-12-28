@@ -27,6 +27,13 @@ export const commands = {
 	getRequestLogs: (sessionId: string | null) => __TAURI_INVOKE<RequestLogSnapshot_Serialize>("get_request_logs", { sessionId }),
 	clearRequestLogs: (sessionId: string | null) => __TAURI_INVOKE<void>("clear_request_logs", { sessionId }),
 	exportRequestLogs: (sessionId: string | null) => typedError<string, AppError>(__TAURI_INVOKE("export_request_logs", { sessionId })),
+	computerPermissions: () => __TAURI_INVOKE<Permissions>("computer_permissions"),
+	computerRequestPermissions: () => typedError<null, AppError>(__TAURI_INVOKE("computer_request_permissions")),
+	computerCapture: () => typedError<CaptureView_Serialize, AppError>(__TAURI_INVOKE("computer_capture")),
+	computerSaveKey: (endpoint: string, key: string) => typedError<null, AppError>(__TAURI_INVOKE("computer_save_key", { endpoint, key })),
+	computerPlan: (captureId: number, endpoint: string, model: string, goal: string) => typedError<ProposalView, AppError>(__TAURI_INVOKE("computer_plan", { captureId, endpoint, model, goal })),
+	computerApprove: (proposalId: number) => typedError<string, AppError>(__TAURI_INVOKE("computer_approve", { proposalId })),
+	computerStop: () => typedError<null, AppError>(__TAURI_INVOKE("computer_stop")),
 };
 
 /** Events */
@@ -69,6 +76,22 @@ export type Caption_Serialize = {
 	finished: boolean,
 	turnEnd: boolean,
 	offsetMs: number | null,
+};
+
+export type CaptureView = CaptureView_Serialize | CaptureView_Deserialize;
+
+export type CaptureView_Deserialize = {
+	id: number,
+	image: string,
+	editable: boolean,
+	field?: [(number | null), (number | null), (number | null), (number | null)] | null,
+};
+
+export type CaptureView_Serialize = {
+	id: number,
+	image: string,
+	editable: boolean,
+	field: [(number | null), (number | null), (number | null), (number | null)] | null,
 };
 
 export type Choice = {
@@ -153,7 +176,20 @@ export type Note_Serialize = {
 	captions: Caption_Serialize[],
 };
 
+export type Permissions = {
+	supported: boolean,
+	screen: boolean,
+	accessibility: boolean,
+};
+
 export type Phase = "idle" | "connecting" | "live" | "reconnecting" | "stopping" | "failed";
+
+export type ProposalView = {
+	id: number,
+	summary: string,
+	/**  Validated JSON is interpreted only by the desktop executor, not the renderer. */
+	action: string,
+};
 
 export type ProviderChoice = {
 	id: ProviderId,

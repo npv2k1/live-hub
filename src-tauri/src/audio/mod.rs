@@ -31,7 +31,7 @@ mod stub;
 pub use stub::{authorized, list, open, open_preferences};
 
 #[cfg(any(target_os = "macos", test))]
-fn is_self_app(id: &str) -> bool {
+pub(crate) fn is_self_app(id: &str) -> bool {
     matches!(
         id,
         "io.github.npv2k1.livehub" | "io.github.npv2k1.livehub.dev"

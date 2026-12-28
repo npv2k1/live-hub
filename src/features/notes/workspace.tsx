@@ -7,6 +7,7 @@ import {
 	Languages,
 	List,
 	Lock,
+	Monitor,
 	Moon,
 	PanelLeft,
 	PanelRight,
@@ -166,6 +167,7 @@ export function NoteWorkspace({
 	onModeChange,
 	onOpenSettings,
 	onOpenLogs,
+	onOpenComputer,
 	onToggleTheme,
 	onLiveGain,
 	resolvedTheme,
@@ -193,6 +195,7 @@ export function NoteWorkspace({
 	onModeChange: (mode: SessionMode) => void;
 	onOpenSettings: () => void;
 	onOpenLogs: () => void;
+	onOpenComputer: () => void;
 	onToggleTheme: () => void;
 	onLiveGain: (gain: number) => void;
 	resolvedTheme: "light" | "dark";
@@ -571,6 +574,16 @@ export function NoteWorkspace({
 						onClick={() => setInspectorOpen((v) => !v)}
 					>
 						<PanelRight size={16} />
+					</button>
+					<button
+						type="button"
+						className="apple-ib"
+						aria-label="Computer Use"
+						title="Computer Use"
+						disabled={anyActive || pending}
+						onClick={onOpenComputer}
+					>
+						<Monitor size={16} />
 					</button>
 					<button
 						type="button"

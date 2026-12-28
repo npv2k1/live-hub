@@ -15,6 +15,7 @@ import {
 	type SessionMode,
 	type Settings_Serialize,
 } from "./bindings";
+import { ComputerUseWorkspace } from "./features/computer-use/workspace";
 import { CredentialDialog } from "./features/credentials/dialog";
 import { RequestLogWorkspace } from "./features/logs/workspace";
 import { NoteWorkspace } from "./features/notes/workspace";
@@ -31,7 +32,7 @@ import "./style.css";
 
 const THEME_STORAGE_KEY = "livehub.theme";
 
-type AppView = "main" | "settings" | "logs";
+type AppView = "main" | "settings" | "logs" | "computer";
 
 function readInitialTheme(): ThemePreference {
 	try {
@@ -254,7 +255,7 @@ function App() {
 					target.tagName === "SELECT");
 			if (isPrimaryMod(event) && !event.shiftKey && !event.altKey) {
 				const k = event.key.toLowerCase();
-				if (k === "r") {
+				if (k === "r" && view !== "computer") {
 					event.preventDefault();
 					void toggleSession();
 				} else if (k === ",") {
@@ -358,6 +359,8 @@ function App() {
 						if (permissions.data) void apps.refetch();
 					}}
 				/>
+			) : view === "computer" ? (
+				<ComputerUseWorkspace onBack={() => setView("main")} />
 			) : view === "logs" ? (
 				<RequestLogWorkspace
 					status={status}
@@ -377,6 +380,7 @@ function App() {
 					onModeChange={setMode}
 					onOpenSettings={() => setView("settings")}
 					onOpenLogs={() => setView("logs")}
+					onOpenComputer={() => setView("computer")}
 					onToggleTheme={toggleTheme}
 					onLiveGain={handleLiveGain}
 					resolvedTheme={resolved}

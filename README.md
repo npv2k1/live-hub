@@ -120,3 +120,39 @@ Contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) before
 ## License
 
 Released under the [MIT License](LICENSE).
+
+## Computer Use (preview, macOS 14+)
+
+Open **Computer Use** from the monitor icon in LiveHub's main toolbar. Stop any
+translation or recording session first. Grant Screen Recording and Accessibility
+in System Settings, then choose an OpenAI-compatible vision model (for example,
+a locally running Ollama vision model). The base URL defaults to
+`http://127.0.0.1:11434/v1`; LiveHub does not install or download a model for you.
+Remote connections must use HTTPS. An optional API key is stored separately in
+Keychain, scoped to the exact endpoint and app bundle.
+
+1. Enter a task and capture the primary display. LiveHub temporarily hides its
+   own window and keeps the PNG in memory.
+2. Inspect the preview and explicitly send it and your task to your chosen model.
+   No screenshot is sent just by capturing it.
+3. Review the one proposed action, including highlighted coordinates or exact
+   replacement text. Approve it once or stop.
+4. Before dispatch, LiveHub hides itself and captures again. If the screen,
+   display geometry, or text-field identity changed, it refuses the action.
+   Capture again to verify the result and plan the next step.
+
+This is a supervised, one-step planner, not a continuous autonomous agent.
+It supports primary-display click, scroll, and replacing the value of a
+currently focused ordinary editable Accessibility field; no arbitrary
+keyboard shortcuts, terminal/shell tools, or automatic submission. An
+acknowledged dispatch is not proof that the task succeeded. Screen contents
+may be sensitive: close private windows before sharing, and choose only a
+trusted model endpoint. Stop invalidates unexecuted proposals and pending
+requests, but cannot undo an already dispatched action. Screenshots, goals,
+and model plans are not persisted in LiveHub notes or request logs.
+
+Windows and other platforms retain existing translation/recording support;
+Computer Use reports unsupported until a native controller is implemented.
+Voice steering, realtime screen/audio transport, multi-monitor support, and
+automatic planning across steps are future work. Test native input only on
+a disposable desktop/sample document and with explicit consent.
