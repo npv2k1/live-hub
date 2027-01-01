@@ -15,7 +15,7 @@
 - **Resilient live sessions**: Make-before-break `GoAway` handoff, session resumption, context window compression, 20 s WebSocket ping keepalive, and jittered exponential reconnect backoff.
 - **70+ target languages** (BCP-47), curated fixed voices + custom voice names, register presets, custom system instructions, glossary support, and VAD tuning.
 - **Privacy-first local notes & request log inspector**: Local JSONL transcripts, optional local WAV recordings, and a real-time **Request Log** viewer with automatic redaction of API keys, raw audio bytes, transcripts, and session handles.
-- **OS-native credential storage**: macOS Keychain & Windows Credential Manager via `keyring` (JavaScript never sees raw API keys).
+- **Local credential storage**: `credentials.json` in a private user directory; no platform keychain (JavaScript never receives stored keys).
 - **Light & Dark UI** designed with clean macOS/iOS-inspired tokens and translucent sidebars.
 
 ## Requirements
@@ -56,7 +56,7 @@ pnpm tauri build
 
 ### Configure API keys
 
-Open **Settings → API key** inside LiveHub and save your key to the OS credential store (macOS Keychain or Windows Credential Manager). Alternatively, launch from a terminal with an environment variable:
+Open **Settings → API key** inside LiveHub and save your key to the local credential file (not separately encrypted). Alternatively, launch from a terminal with an environment variable:
 
 | Mode | App Bundle ID | Environment Variable |
 | --- | --- | --- |
@@ -94,7 +94,7 @@ live-hub/
 
 - No telemetry, no analytics, and no LiveHub backend server.
 - Audio is only captured and streamed while you explicitly run a session.
-- API keys are stored exclusively in the OS credential store and never exposed to the frontend webview or written to logs.
+- Stored API keys stay in the local credential file, are not returned to the frontend webview, and are never written to logs.
 - Request Log entries redact API keys, PCM audio payloads, transcript text, and session resumption handles.
 - See [SECURITY.md](SECURITY.md) for reporting vulnerabilities.
 
@@ -121,18 +121,36 @@ Contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) before
 
 Released under the [MIT License](LICENSE).
 
-### Chế độ Chỉ phụ đề (Windows)
+### Chế độ Phụ đề nổi (macOS & Windows)
 
-Ở màn hình chính, bật **Chỉ phụ đề** trước khi bắt đầu phiên dịch (hoặc chọn
+Ở màn hình chính, bật **Phụ đề nổi** trước khi bắt đầu phiên dịch (hoặc chọn
 trong Settings → Chế độ âm thanh). LiveHub giữ nguyên tiếng hệ thống qua
-WASAPI loopback, tiếp tục nhận bản dịch và lưu note nhưng không mở thiết bị
+ScreenCaptureKit trên macOS hoặc WASAPI loopback trên Windows, tiếp tục nhận bản dịch và lưu note nhưng không mở thiết bị
 phát tiếng dịch. Phụ đề được đặt gần đáy màn hình đang chứa cửa sổ LiveHub,
 trên các ứng dụng khác và không nhận chuột hay focus. Dừng phiên để đổi chế
 độ hoặc ẩn lớp phụ đề. Chế độ vẫn sử dụng các giao thức dịch hiện có; không
 ngụ ý provider chỉ gửi văn bản hoặc giảm phí API.
 
-Kiểm tra Windows thủ công: mở ứng dụng phát âm thanh và một cửa sổ khác;
-bật Chỉ phụ đề, bắt đầu dịch, xác nhận tiếng gốc vẫn nghe được và không có
+Trên macOS, lớp phụ đề là NSPanel AppKit native (không bật private API của Tauri).
+
+Kiểm tra macOS và Windows thủ công: mở ứng dụng phát âm thanh và một cửa sổ khác;
+bật Phụ đề nổi, bắt đầu dịch, xác nhận tiếng gốc vẫn nghe được và không có
 tiếng dịch; di chuyển con trỏ lên vùng phụ đề, thử bấm nút/nhập chữ ở ứng dụng
 bên dưới; dừng và xác nhận overlay biến mất. Chuyển về Gốc + dịch và chạy
 lại để kiểm tra đường phát tiếng dịch không bị thay đổi.
+
+Trên macOS, kiểm tra thêm với một video toàn màn hình ở Space khác và màn hình
+Retina/ngoài: panel không lấy focus; chữ không còn sau 7 giây không có phụ đề
+mới; dừng/kết nối lại không giữ chữ cũ. CI không thay thế kiểm thử GUI thật.
+
+### Data directory
+
+All app-owned persistent data is under `~/.live-hub/` (production) or
+`~/.live-hub/dev/` (development). Includes `settings.json` (including theme),
+`credentials.json`, `notes/*.jsonl`, optional `notes/*.wav`, and exported
+`logs/*.jsonl`. Credentials are plaintext, with POSIX directory mode 0700 /
+credential file mode 0600; Windows inherits the user's home-folder ACL. Do not
+commit or publicly share this directory. Environment credentials still override
+the local Gemini key. Existing app-data settings, notes, and exported logs are
+copied once without overwriting new data; old files are left intact. The old
+Keychain/Credential Manager is not read or deleted: re-enter the key once.

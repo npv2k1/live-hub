@@ -20,7 +20,7 @@ import {
 	type SessionStatus,
 } from "../../bindings";
 import { errorText, value } from "../../ipc";
-import { KEYCHAIN_SHORT } from "../../lib/platform";
+import { LOCAL_STORE_SHORT } from "../../lib/platform";
 import { useSession } from "../session/store";
 
 type FilterMode = "all" | "up" | "down" | "err";
@@ -167,11 +167,11 @@ export function RequestLogWorkspace({
 					: "đã đóng";
 
 	const keyText =
-		credential === "keychain"
-			? `${KEYCHAIN_SHORT} (đã ẩn)`
+		credential === "localFile"
+			? `${LOCAL_STORE_SHORT} (đã ẩn)`
 			: credential === "environment"
 				? "Biến môi trường (đã ẩn)"
-				: `${KEYCHAIN_SHORT} (đã ẩn)`;
+				: `${LOCAL_STORE_SHORT} (đã ẩn)`;
 
 	const bytesUp = activeSession?.bytesUp ?? 0;
 	const bytesDown = activeSession?.bytesDown ?? 0;

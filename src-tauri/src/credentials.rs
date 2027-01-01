@@ -1,13 +1,14 @@
 use crate::error::AppError;
 use serde::Serialize;
 use specta::Type;
+use std::{collections::BTreeMap, fs, io, path::Path, sync::Mutex};
+use zeroize::{Zeroize, Zeroizing};
 
 #[derive(Clone, Copy, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub enum CredentialSource {
     Environment,
-    #[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
-    Keychain,
+    LocalFile,
     Missing,
 }
 
@@ -29,11 +30,6 @@ fn valid(raw: &str) -> Result<&str, AppError> {
     Ok(key)
 }
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
-fn entry(id: &str) -> Result<keyring::Entry, AppError> {
-    keyring::Entry::new(id, "gemini").map_err(|_| AppError::CredentialStore)
-}
-
 fn from_environment(bundle_id: &str) -> Option<String> {
     if bundle_id.contains(".gateway:") {
         return None;
@@ -43,82 +39,141 @@ fn from_environment(bundle_id: &str) -> Option<String> {
         .filter(|s| !s.trim().is_empty())
 }
 
-pub fn key(bundle_id: &str) -> Result<String, AppError> {
-    if let Some(value) = from_environment(bundle_id) {
-        return valid(&value).map(str::to_owned);
+static LOCK: Mutex<()> = Mutex::new(());
+
+#[derive(Default)]
+struct Credentials(BTreeMap<String, String>);
+
+impl Drop for Credentials {
+    fn drop(&mut self) {
+        for secret in self.0.values_mut() {
+            secret.zeroize();
+        }
     }
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
-    {
-        let raw = entry(bundle_id)?.get_password().map_err(|err| match err {
-            keyring::Error::NoEntry => AppError::MissingKey,
-            _ => AppError::CredentialStore,
-        })?;
-        valid(&raw).map(str::to_owned)
-    }
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-    Err(AppError::Unsupported)
 }
 
-pub fn status(bundle_id: &str) -> Result<CredentialSource, AppError> {
-    if let Some(value) = from_environment(bundle_id) {
+fn load(root: &Path) -> Result<Credentials, AppError> {
+    let path = root.join("credentials.json");
+    match path.symlink_metadata() {
+        Ok(meta) if meta.is_file() => {}
+        Ok(_) => return Err(AppError::CredentialStore),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Credentials::default()),
+        Err(_) => return Err(AppError::CredentialStore),
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o600))
+            .map_err(|_| AppError::CredentialStore)?;
+    }
+    let bytes = Zeroizing::new(fs::read(path).map_err(|_| AppError::CredentialStore)?);
+    serde_json::from_slice(&bytes)
+        .map(Credentials)
+        .map_err(|_| AppError::CredentialStore)
+}
+
+fn write(root: &Path, values: &Credentials) -> Result<(), AppError> {
+    let bytes =
+        Zeroizing::new(serde_json::to_vec(&values.0).map_err(|_| AppError::CredentialStore)?);
+    crate::storage::atomic_write(&root.join("credentials.json"), bytes.as_slice())
+        .map_err(|_| AppError::CredentialStore)
+}
+
+pub fn key(root: &Path, id: &str) -> Result<String, AppError> {
+    if let Some(value) = from_environment(id) {
+        let value = Zeroizing::new(value);
+        return valid(&value).map(str::to_owned);
+    }
+    let _guard = LOCK.lock().map_err(|_| AppError::CredentialStore)?;
+    let values = load(root)?;
+    valid(values.0.get(id).ok_or(AppError::MissingKey)?).map(str::to_owned)
+}
+
+pub fn status(root: &Path, id: &str) -> Result<CredentialSource, AppError> {
+    if let Some(value) = from_environment(id) {
+        let value = Zeroizing::new(value);
         valid(&value)?;
         return Ok(CredentialSource::Environment);
     }
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
-    match key(bundle_id) {
-        Ok(_) => Ok(CredentialSource::Keychain),
+    match key(root, id) {
+        Ok(mut value) => {
+            value.zeroize();
+            Ok(CredentialSource::LocalFile)
+        }
         Err(AppError::MissingKey) => Ok(CredentialSource::Missing),
         Err(e) => Err(e),
     }
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-    Ok(CredentialSource::Missing)
 }
 
-pub fn save(bundle_id: &str, raw: &str) -> Result<CredentialSource, AppError> {
+pub fn save(root: &Path, id: &str, raw: &str) -> Result<CredentialSource, AppError> {
     let candidate = valid(raw)?;
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
-    {
-        if let Some(value) = from_environment(bundle_id) {
-            valid(&value)?;
-            return Err(AppError::Settings(
-                "Hãy bỏ biến API key và mở lại ứng dụng trước khi lưu vào kho lưu mật khẩu hệ thống".into(),
-            ));
-        }
-        entry(bundle_id)?
-            .set_password(candidate)
-            .map_err(|_| AppError::CredentialStore)?;
-        Ok(CredentialSource::Keychain)
+    if from_environment(id).is_some() {
+        return Err(AppError::Settings(
+            "Hãy bỏ biến API key và mở lại ứng dụng trước khi lưu file".into(),
+        ));
     }
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-    {
-        let _ = (bundle_id, candidate);
-        Err(AppError::Unsupported)
+    let _guard = LOCK.lock().map_err(|_| AppError::CredentialStore)?;
+    let mut values = load(root)?;
+    if let Some(mut previous) = values.0.insert(id.to_owned(), candidate.to_owned()) {
+        previous.zeroize();
     }
+    write(root, &values)?;
+    Ok(CredentialSource::LocalFile)
 }
 
-pub fn remove(bundle_id: &str) -> Result<CredentialSource, AppError> {
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
-    {
-        if from_environment(bundle_id).is_some() {
-            return Err(AppError::Settings(
-                "Key hiện được lấy từ biến môi trường".into(),
-            ));
-        }
-        match entry(bundle_id)?.delete_credential() {
-            Ok(()) | Err(keyring::Error::NoEntry) => Ok(CredentialSource::Missing),
-            Err(_) => Err(AppError::CredentialStore),
-        }
+pub fn remove(root: &Path, id: &str) -> Result<CredentialSource, AppError> {
+    if from_environment(id).is_some() {
+        return Err(AppError::Settings(
+            "Key hiện được lấy từ biến môi trường".into(),
+        ));
     }
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-    {
-        let _ = bundle_id;
-        Err(AppError::Unsupported)
+    let _guard = LOCK.lock().map_err(|_| AppError::CredentialStore)?;
+    let mut values = load(root)?;
+    if let Some(mut key) = values.0.remove(id) {
+        key.zeroize();
+        write(root, &values)?;
     }
+    Ok(CredentialSource::Missing)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn file_store_separates_endpoints_and_does_not_overwrite_invalid_file() {
+        let root = std::env::temp_dir().join(format!(
+            "livehub-credential-fixture-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        crate::storage::private_dir(&root).unwrap();
+        let a = "io.github.npv2k1.livehub.gateway:https://a.invalid";
+        let b = "io.github.npv2k1.livehub.gateway:https://b.invalid";
+        assert!(matches!(
+            status(&root, a).unwrap(),
+            CredentialSource::Missing
+        ));
+        save(&root, a, "FIXTURE_alpha_key").unwrap();
+        save(&root, b, "FIXTURE_beta_key").unwrap();
+        assert!(matches!(
+            status(&root, a).unwrap(),
+            CredentialSource::LocalFile
+        ));
+        assert_eq!(key(&root, a).unwrap(), "FIXTURE_alpha_key");
+        assert_eq!(key(&root, b).unwrap(), "FIXTURE_beta_key");
+        remove(&root, a).unwrap();
+        assert!(matches!(key(&root, a), Err(AppError::MissingKey)));
+        fs::write(root.join("credentials.json"), b"invalid fixture").unwrap();
+        assert!(save(&root, b, "FIXTURE_new_key").is_err());
+        assert_eq!(
+            fs::read(root.join("credentials.json")).unwrap(),
+            b"invalid fixture"
+        );
+        fs::remove_dir_all(root).unwrap();
+    }
     #[test]
     fn dev_does_not_share_production_environment_name() {
         assert_eq!(env_name("io.github.npv2k1.livehub"), "GEMINI_API_KEY");

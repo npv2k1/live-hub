@@ -5,7 +5,7 @@ const notes: Record<AppError["code"], string> = {
 	permission: "Chưa cấp quyền thu âm hệ thống",
 	missingKey: "Chưa cấu hình API key",
 	credentialStore:
-		"Không truy cập được kho lưu mật khẩu hệ thống. Kiểm tra hộp thoại cấp quyền.",
+		"Không đọc hoặc lưu được file credentials.json. Kiểm tra quyền thư mục ~/.live-hub.",
 	busy: "Đã có phiên dịch đang chạy",
 	settings: "Cài đặt không hợp lệ",
 	capture: "Không thu được audio",

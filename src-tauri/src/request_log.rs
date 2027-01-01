@@ -9,7 +9,7 @@ use std::{
     sync::Mutex,
     time::{SystemTime, UNIX_EPOCH},
 };
-use tauri::{AppHandle, Manager as _};
+use tauri::AppHandle;
 use tauri_specta::Event;
 
 const MAX_SESSIONS: usize = 10;
@@ -105,10 +105,7 @@ pub fn now_ms_string() -> String {
 }
 
 pub fn directory(app: &AppHandle) -> Result<PathBuf, AppError> {
-    app.path()
-        .app_local_data_dir()
-        .map(|p| p.join("logs"))
-        .map_err(|_| AppError::Notes)
+    crate::storage::folder(app, "logs")
 }
 
 fn safe_session_file_id(session_id: Option<&str>) -> Result<String, AppError> {

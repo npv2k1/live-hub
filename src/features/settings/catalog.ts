@@ -6,6 +6,7 @@ import type {
 } from "../../bindings";
 
 export const DEFAULT_SETTINGS: Settings_Serialize = {
+	theme: null,
 	provider: "gemini",
 	model: "gemini-4-live-translate",
 	gatewayUrl: "",

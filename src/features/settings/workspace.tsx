@@ -19,7 +19,7 @@ import type {
 	ProviderChoice,
 	Settings_Serialize,
 } from "../../bindings";
-import { IS_MAC, KEYCHAIN_NAME, OS_NAME } from "../../lib/platform";
+import { IS_MAC, LOCAL_STORE_NAME, OS_NAME } from "../../lib/platform";
 import { keyLabel } from "../credentials/dialog";
 import { DEFAULT_SETTINGS, isGemini4Model } from "./catalog";
 import {
@@ -42,7 +42,7 @@ const CATEGORIES: ReadonlyArray<{
 		id: "provider",
 		label: "Provider và model",
 		color: "#0a7cf0",
-		keywords: "provider model gemini gateway api key keychain",
+		keywords: "provider model gemini gateway api key file cục bộ",
 	},
 	{
 		id: "gemini",
@@ -369,7 +369,7 @@ export function SettingsWorkspace({
 								</div>
 							</div>
 							<div className="apple-note">
-								Key được lưu trong {KEYCHAIN_NAME}, không rời khỏi máy.
+								Key được lưu trong {LOCAL_STORE_NAME} (không mã hóa).
 							</div>
 						</>
 					)}

@@ -11,7 +11,7 @@ pub enum AppError {
     Permission,
     #[error("Chưa cấu hình API key cho bản LiveHub này")]
     MissingKey,
-    #[error("Không truy cập được kho lưu mật khẩu hệ thống. Kiểm tra quyền truy cập.")]
+    #[error("Không đọc hoặc lưu được file credentials.json trong ~/.live-hub.")]
     CredentialStore,
     #[error("Đã có phiên dịch")]
     Busy,

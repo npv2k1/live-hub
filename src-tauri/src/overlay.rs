@@ -1,4 +1,6 @@
+#[cfg(not(target_os = "macos"))]
 use crate::error::AppError;
+#[cfg(not(target_os = "macos"))]
 use tauri::AppHandle;
 
 #[cfg(target_os = "windows")]
@@ -30,7 +32,7 @@ mod native {
         AppError::Settings(format!("Không mở được lớp phụ đề: {e}"))
     }
 
-    pub fn show(app: &AppHandle) -> Result<(), AppError> {
+    pub async fn show(app: &AppHandle) -> Result<(), AppError> {
         let window = app
             .get_webview_window(LABEL)
             .ok_or_else(|| error("không có cửa sổ"))?;
@@ -76,13 +78,26 @@ mod native {
 #[cfg(target_os = "windows")]
 pub use native::{close, hide, initialize, show};
 
-#[cfg(not(target_os = "windows"))]
+#[cfg(target_os = "macos")]
+mod macos;
+#[cfg(any(target_os = "macos", test))]
+mod text;
+#[cfg(target_os = "macos")]
+pub use macos::{caption, close, hide, initialize, reset, show, status};
+
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
 pub fn initialize(_: &AppHandle) {}
-#[cfg(not(target_os = "windows"))]
-pub fn show(_: &AppHandle) -> Result<(), AppError> {
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+pub async fn show(_: &AppHandle) -> Result<(), AppError> {
     Err(AppError::Unsupported)
 }
-#[cfg(not(target_os = "windows"))]
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
 pub fn hide(_: &AppHandle) {}
-#[cfg(not(target_os = "windows"))]
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
 pub fn close(_: &AppHandle) {}
+#[cfg(not(target_os = "macos"))]
+pub fn status(_: &AppHandle, _: crate::events::Phase) {}
+#[cfg(not(target_os = "macos"))]
+pub fn reset(_: &AppHandle) {}
+#[cfg(not(target_os = "macos"))]
+pub fn caption(_: &AppHandle, _: &crate::events::Caption) {}

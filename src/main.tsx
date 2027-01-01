@@ -6,7 +6,7 @@ import {
 } from "@tanstack/react-query";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Toaster, toast } from "sonner";
 import {
@@ -48,9 +48,7 @@ function readInitialTheme(): ThemePreference {
 	return "system";
 }
 
-function useTheme() {
-	const [preference, setPreference] =
-		useState<ThemePreference>(readInitialTheme);
+function useTheme(preference: ThemePreference) {
 	const [systemDark, setSystemDark] = useState(() =>
 		typeof window !== "undefined" && window.matchMedia
 			? window.matchMedia("(prefers-color-scheme: dark)").matches
@@ -71,14 +69,9 @@ function useTheme() {
 
 	useEffect(() => {
 		document.documentElement.dataset.theme = resolved;
-		try {
-			window.localStorage.setItem(THEME_STORAGE_KEY, preference);
-		} catch {
-			// ignore storage errors
-		}
-	}, [preference, resolved]);
+	}, [resolved]);
 
-	return { preference, setPreference, resolved };
+	return resolved;
 }
 
 function useNativeEvents(
@@ -116,7 +109,8 @@ function useNativeEvents(
 }
 
 function App() {
-	const { preference, setPreference, resolved } = useTheme();
+	const [legacyTheme] = useState<ThemePreference>(readInitialTheme);
+	const themeMigration = useRef(false);
 	const [view, setView] = useState<AppView>("main");
 	const [mode, setMode] = useState<SessionMode>("translate");
 	const [keyOpen, setKeyOpen] = useState(false);
@@ -137,6 +131,38 @@ function App() {
 		retry: false,
 	});
 	const activeSettings = settings.data ?? DEFAULT_SETTINGS;
+	const preference = activeSettings.theme ?? legacyTheme;
+	const resolved = useTheme(preference);
+
+	// Migrate the old WebView preference once; new changes live in settings.json.
+	const setPreference = useCallback(
+		async (theme: ThemePreference) => {
+			if (!settings.data || pending) return;
+			setPending(true);
+			const next = { ...settings.data, theme };
+			try {
+				await value(commands.setSettings(next));
+				client.setQueryData(["settings"], next);
+				setDraft((old) => (old ? { ...old, theme } : old));
+				try {
+					window.localStorage.removeItem(THEME_STORAGE_KEY);
+				} catch {
+					/* legacy storage unavailable */
+				}
+			} catch (e) {
+				toast.error(errorText(e));
+			} finally {
+				setPending(false);
+			}
+		},
+		[client, pending, settings.data],
+	);
+
+	useEffect(() => {
+		if (!settings.data || pending || themeMigration.current) return;
+		themeMigration.current = true;
+		if (settings.data.theme === null) void setPreference(legacyTheme);
+	}, [legacyTheme, pending, setPreference, settings.data]);
 
 	useEffect(() => {
 		setLiveGain(activeSettings.gain ?? 0.85);
@@ -284,8 +310,9 @@ function App() {
 		if (!draft) return;
 		setPending(true);
 		try {
-			await value(commands.setSettings(draft));
-			client.setQueryData(["settings"], draft);
+			const next = { ...draft, theme: preference };
+			await value(commands.setSettings(next));
+			client.setQueryData(["settings"], next);
 			setKey(null);
 			setDraft(null);
 			toast.success("Đã lưu cài đặt");
