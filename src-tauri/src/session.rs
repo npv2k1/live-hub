@@ -74,6 +74,7 @@ impl Context {
         if let Ok(mut saved) = self.status.lock() {
             *saved = status.clone();
         }
+        crate::overlay::status(&self.app, phase);
         if status.emit(&self.app).is_err() {
             tracing::debug!("Could not emit status");
         }
@@ -152,11 +153,8 @@ impl Sessions {
         let mut settings = config::load(&app)?;
         settings.validate()?;
         if mode != SessionMode::Record && settings.captions_only() {
-            if !cfg!(target_os = "windows") {
-                return Err(AppError::Unsupported);
-            }
             settings.output_transcription = true;
-            crate::overlay::show(&app)?;
+            crate::overlay::show(&app).await?;
         }
         let live_gain = Arc::new(Mutex::new(None));
         let reconnect_now = Arc::new(Notify::new());
@@ -230,10 +228,11 @@ async fn run(ctx: &Context, mut settings: Settings, mode: SessionMode) -> Result
         None
     } else {
         let bundle_id = settings.credential_id(&ctx.app);
+        let root = crate::storage::root(&ctx.app)?;
         let Some(key) = ctx
             .stop
             .run_until_cancelled(tokio::task::spawn_blocking(move || {
-                crate::credentials::key(&bundle_id)
+                crate::credentials::key(&root, &bundle_id)
             }))
             .await
         else {
@@ -284,6 +283,7 @@ async fn run(ctx: &Context, mut settings: Settings, mode: SessionMode) -> Result
         } else {
             None
         };
+        crate::overlay::reset(&ctx.app);
         if note.meta.emit(&ctx.app).is_err() {
             tracing::debug!("Could not emit note identity");
         }
@@ -841,6 +841,7 @@ async fn relay(
                                     }
                                     caption.offset_ms = Some(note.elapsed_ms());
                                     note.append(&caption)?;
+                                    crate::overlay::caption(&ctx.app, &caption);
                                     if caption.emit(&ctx.app).is_err() {
                                         tracing::debug!("Could not emit caption");
                                     }
@@ -1029,6 +1030,7 @@ async fn relay(
                                     }
                                     caption.offset_ms = Some(note.elapsed_ms());
                                     note.append(&caption)?;
+                                    crate::overlay::caption(&ctx.app, &caption);
                                     if caption.emit(&ctx.app).is_err() {
                                         tracing::debug!("Could not emit caption");
                                     }

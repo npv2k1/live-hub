@@ -7,8 +7,7 @@ use tauri::AppHandle;
 #[tauri::command]
 #[specta::specta]
 pub async fn list_notes(app: AppHandle) -> Result<Vec<NoteRef>, AppError> {
-    let path = notes::directory(&app)?;
-    tokio::task::spawn_blocking(move || notes::list(&path))
+    tokio::task::spawn_blocking(move || notes::list(&notes::directory(&app)?))
         .await
         .map_err(|_| AppError::Notes)?
 }
@@ -16,8 +15,7 @@ pub async fn list_notes(app: AppHandle) -> Result<Vec<NoteRef>, AppError> {
 #[tauri::command]
 #[specta::specta]
 pub async fn read_note(app: AppHandle, id: String) -> Result<Note, AppError> {
-    let path = notes::directory(&app)?;
-    tokio::task::spawn_blocking(move || notes::read(&path, &id))
+    tokio::task::spawn_blocking(move || notes::read(&notes::directory(&app)?, &id))
         .await
         .map_err(|_| AppError::Notes)?
 }
@@ -25,8 +23,7 @@ pub async fn read_note(app: AppHandle, id: String) -> Result<Note, AppError> {
 #[tauri::command]
 #[specta::specta]
 pub async fn delete_note(app: AppHandle, id: String) -> Result<(), AppError> {
-    let path = notes::directory(&app)?;
-    tokio::task::spawn_blocking(move || notes::delete(&path, &id))
+    tokio::task::spawn_blocking(move || notes::delete(&notes::directory(&app)?, &id))
         .await
         .map_err(|_| AppError::Notes)?
 }

@@ -1,8 +1,8 @@
 use crate::{error::AppError, providers::ProviderId};
 use serde::{Deserialize, Serialize};
 use specta::Type;
+use std::{fs, io};
 use tauri::AppHandle;
-use tauri_plugin_store::StoreExt;
 
 #[derive(Clone, Copy, Default, Deserialize, Serialize, Type, PartialEq, Eq, Debug)]
 #[serde(rename_all = "camelCase")]
@@ -142,10 +142,19 @@ impl TranslationRegister {
     }
 }
 
+#[derive(Clone, Copy, Deserialize, Serialize, Type, PartialEq, Eq, Debug)]
+#[serde(rename_all = "camelCase")]
+pub enum ThemePreference {
+    System,
+    Light,
+    Dark,
+}
+
 #[derive(Clone, Deserialize, Serialize, Type)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Settings {
     pub provider: crate::providers::ProviderId,
+    pub theme: Option<ThemePreference>,
     pub model: String,
     pub gateway_url: String,
     pub gateway_auth: GatewayAuth,
@@ -184,6 +193,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             provider: Default::default(),
+            theme: None,
             gateway_url: String::new(),
             gateway_auth: Default::default(),
             audio_mode: Default::default(),
@@ -402,22 +412,29 @@ impl Settings {
     }
 }
 
+#[derive(Default, Deserialize, Serialize)]
+#[serde(default)]
+struct SettingsFile {
+    settings: Settings,
+}
+
 pub fn load(app: &AppHandle) -> Result<Settings, AppError> {
-    let store = app.store("settings.json").map_err(|_| failure())?;
-    store.get("settings").map_or_else(
-        || Ok(Settings::default()),
-        |v| serde_json::from_value(v).map_err(|_| failure()),
-    )
+    let path = crate::storage::root(app)?.join("settings.json");
+    match fs::read(path) {
+        Ok(bytes) => serde_json::from_slice::<SettingsFile>(&bytes)
+            .map(|file| file.settings)
+            .map_err(|_| failure()),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Settings::default()),
+        Err(_) => Err(failure()),
+    }
 }
 
 pub fn save(app: &AppHandle, value: Settings) -> Result<(), AppError> {
     value.validate()?;
-    let store = app.store("settings.json").map_err(|_| failure())?;
-    store.set(
-        "settings",
-        serde_json::to_value(value).map_err(|_| failure())?,
-    );
-    store.save().map_err(|_| failure())
+    let path = crate::storage::root(app)?.join("settings.json");
+    let bytes =
+        serde_json::to_vec_pretty(&SettingsFile { settings: value }).map_err(|_| failure())?;
+    crate::storage::atomic_write(&path, &bytes).map_err(|_| failure())
 }
 
 fn failure() -> AppError {
@@ -427,6 +444,18 @@ fn failure() -> AppError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn legacy_store_format_keeps_config_and_theme_round_trips() {
+        let mut file: SettingsFile =
+            serde_json::from_str(r#"{"settings":{"targetLanguage":"ja","gain":0.5}}"#).unwrap();
+        assert_eq!(file.settings.target_language, "ja");
+        assert_eq!(file.settings.theme, None);
+        file.settings.theme = Some(ThemePreference::Dark);
+        let encoded = serde_json::to_vec(&file).unwrap();
+        let decoded: SettingsFile = serde_json::from_slice(&encoded).unwrap();
+        assert_eq!(decoded.settings.theme, Some(ThemePreference::Dark));
+        assert_eq!(decoded.settings.target_language, "ja");
+    }
     #[test]
     fn legacy_settings_default_to_existing_provider_and_new_fields() {
         let settings: Settings =

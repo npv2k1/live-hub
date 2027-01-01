@@ -30,7 +30,7 @@ import {
 	type Settings_Serialize,
 } from "../../bindings";
 import { errorText, value } from "../../ipc";
-import { IS_WINDOWS, MOD_KEY } from "../../lib/platform";
+import { MOD_KEY, SUPPORTS_CAPTIONS_OVERLAY } from "../../lib/platform";
 import {
 	audioModeShortLabel,
 	languageShortLabel,
@@ -539,7 +539,7 @@ export function NoteWorkspace({
 						<option value="record">Chỉ ghi âm</option>
 					</select>
 
-					{IS_WINDOWS && mode !== "record" && (
+					{SUPPORTS_CAPTIONS_OVERLAY && mode !== "record" && (
 						<button
 							type="button"
 							className="apple-pop"
@@ -549,8 +549,8 @@ export function NoteWorkspace({
 							onClick={onToggleCaptions}
 						>
 							{currentSettings.audioMode === "captionsOnly"
-								? "✓ Chỉ phụ đề"
-								: "Chỉ phụ đề"}
+								? "✓ Phụ đề nổi"
+								: "Phụ đề nổi"}
 						</button>
 					)}
 

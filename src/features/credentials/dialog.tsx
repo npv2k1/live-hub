@@ -3,11 +3,11 @@ import { type FormEvent, useEffect, useRef, useState } from "react";
 import { type CredentialSource, commands } from "../../bindings";
 import { Button } from "../../components/ui/button";
 import { errorText, value } from "../../ipc";
-import { KEYCHAIN_NAME, KEYCHAIN_SHORT } from "../../lib/platform";
+import { LOCAL_STORE_NAME, LOCAL_STORE_SHORT } from "../../lib/platform";
 
 export const keyLabel = {
 	environment: "Biến môi trường",
-	keychain: `Đã lưu trong ${KEYCHAIN_SHORT}`,
+	localFile: `Đã lưu trong ${LOCAL_STORE_SHORT}`,
 	missing: "Chưa lưu API key",
 };
 
@@ -104,8 +104,8 @@ export function CredentialDialog({
 
 			<h2 id="key-title">API key</h2>
 			<p className="key-description">
-				Đích: {endpoint}. LiveHub lưu key trong {KEYCHAIN_NAME}. App không hiển
-				thị lại key sau khi lưu.
+				Đích: {endpoint}. LiveHub lưu key trong {LOCAL_STORE_NAME} (không mã
+				hóa). App không hiển thị lại key sau khi lưu.
 			</p>
 			<div className="key-source">
 				<LockKeyhole size={16} />
@@ -127,7 +127,7 @@ export function CredentialDialog({
 			{source === "environment" ? (
 				<p className="key-feedback">
 					Bản này dùng key từ biến môi trường. Bỏ biến đó và mở lại app nếu muốn
-					lưu vào {KEYCHAIN_SHORT}.
+					lưu vào {LOCAL_STORE_SHORT}.
 				</p>
 			) : (
 				<form onSubmit={save}>
@@ -153,7 +153,7 @@ export function CredentialDialog({
 						</Button>
 					</div>
 					<div className="key-actions">
-						{source === "keychain" && (
+						{source === "localFile" && (
 							<Button
 								className="delete-key"
 								disabled={pending}
@@ -164,14 +164,14 @@ export function CredentialDialog({
 						)}
 						<Button type="submit" variant="primary" disabled={pending}>
 							<LockKeyhole size={15} />
-							Lưu vào {KEYCHAIN_SHORT}
+							Lưu vào {LOCAL_STORE_SHORT}
 						</Button>
 					</div>
 				</form>
 			)}
 			{remove && (
 				<div className="key-remove">
-					<span>Xóa key của bản LiveHub này khỏi {KEYCHAIN_SHORT}?</span>
+					<span>Xóa key của bản LiveHub này khỏi {LOCAL_STORE_SHORT}?</span>
 					<Button disabled={pending} onClick={() => setRemove(false)}>
 						Hủy
 					</Button>

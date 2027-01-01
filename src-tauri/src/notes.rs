@@ -7,7 +7,7 @@ use std::{
     path::{Path, PathBuf},
     time::{SystemTime, UNIX_EPOCH},
 };
-use tauri::{AppHandle, Manager as _};
+use tauri::AppHandle;
 use tauri_specta::Event;
 
 #[derive(Clone, Deserialize, Serialize, Type, Event)]
@@ -38,10 +38,7 @@ pub struct Note {
 }
 
 pub fn directory(app: &AppHandle) -> Result<PathBuf, AppError> {
-    app.path()
-        .app_local_data_dir()
-        .map(|p| p.join("notes"))
-        .map_err(|_| AppError::Notes)
+    crate::storage::folder(app, "notes")
 }
 
 struct NoteFile {

@@ -10,7 +10,7 @@ import type {
 	TranslationRegister,
 } from "../../bindings";
 import { Switch } from "../../components/ui/switch";
-import { IS_MAC, IS_WINDOWS } from "../../lib/platform";
+import { IS_MAC, SUPPORTS_CAPTIONS_OVERLAY } from "../../lib/platform";
 import {
 	GEMINI_LANGUAGES,
 	GEMINI_VOICES,
@@ -375,8 +375,10 @@ export function AudioSettingsSection({
 						<option value="dubOnly">Chỉ tiếng dịch</option>
 						<option value="background">Tiếng dịch + nền gốc</option>
 						<option value="original">Gốc + dịch</option>
-						{IS_WINDOWS && (
-							<option value="captionsOnly">Chỉ phụ đề (giữ tiếng gốc)</option>
+						{SUPPORTS_CAPTIONS_OVERLAY && (
+							<option value="captionsOnly">
+								Chỉ phụ đề nổi (giữ tiếng gốc)
+							</option>
 						)}
 					</select>
 				</div>

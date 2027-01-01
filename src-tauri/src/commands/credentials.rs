@@ -8,27 +8,33 @@ use zeroize::Zeroizing;
 #[tauri::command]
 #[specta::specta]
 pub async fn credential_status(app: AppHandle) -> Result<CredentialSource, AppError> {
-    let id = crate::config::load(&app)?.credential_id(&app);
-    tokio::task::spawn_blocking(move || credentials::status(&id))
-        .await
-        .map_err(|_| AppError::CredentialStore)?
+    tokio::task::spawn_blocking(move || {
+        let id = crate::config::load(&app)?.credential_id(&app);
+        credentials::status(&crate::storage::root(&app)?, &id)
+    })
+    .await
+    .map_err(|_| AppError::CredentialStore)?
 }
 
 #[tauri::command]
 #[specta::specta]
 pub async fn save_credential(app: AppHandle, key: String) -> Result<CredentialSource, AppError> {
-    let id = crate::config::load(&app)?.credential_id(&app);
     let secret = Zeroizing::new(key);
-    tokio::task::spawn_blocking(move || credentials::save(&id, &secret))
-        .await
-        .map_err(|_| AppError::CredentialStore)?
+    tokio::task::spawn_blocking(move || {
+        let id = crate::config::load(&app)?.credential_id(&app);
+        credentials::save(&crate::storage::root(&app)?, &id, &secret)
+    })
+    .await
+    .map_err(|_| AppError::CredentialStore)?
 }
 
 #[tauri::command]
 #[specta::specta]
 pub async fn remove_credential(app: AppHandle) -> Result<CredentialSource, AppError> {
-    let id = crate::config::load(&app)?.credential_id(&app);
-    tokio::task::spawn_blocking(move || credentials::remove(&id))
-        .await
-        .map_err(|_| AppError::CredentialStore)?
+    tokio::task::spawn_blocking(move || {
+        let id = crate::config::load(&app)?.credential_id(&app);
+        credentials::remove(&crate::storage::root(&app)?, &id)
+    })
+    .await
+    .map_err(|_| AppError::CredentialStore)?
 }

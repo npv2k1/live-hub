@@ -13,6 +13,7 @@ mod providers;
 mod recording;
 mod request_log;
 mod session;
+mod storage;
 
 use std::sync::Arc;
 use tauri::{Manager, Wry};
@@ -66,7 +67,6 @@ pub fn run() {
     let _ = tracing_subscriber::fmt().with_target(false).try_init();
     let ipc = bindings();
     if let Err(e) = tauri::Builder::default()
-        .plugin(tauri_plugin_store::Builder::new().build())
         .manage(session::Sessions::default())
         .manage(Arc::new(request_log::RequestLogs::default()))
         .invoke_handler(ipc.invoke_handler())

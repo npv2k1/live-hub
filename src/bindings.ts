@@ -76,7 +76,7 @@ export type Choice = {
 	label: string,
 };
 
-export type CredentialSource = "environment" | "keychain" | "missing";
+export type CredentialSource = "environment" | "localFile" | "missing";
 
 export type DubVoice = "kore" | "charon" | "puck" | "fenrir" | "aoede" | "leda" | "orus" | "zephyr" | "original" | "custom";
 
@@ -229,6 +229,7 @@ export type Settings = Settings_Serialize | Settings_Deserialize;
 
 export type Settings_Deserialize = {
 	provider?: ProviderId,
+	theme?: ThemePreference | null,
 	model?: string,
 	gatewayUrl?: string,
 	gatewayAuth?: GatewayAuth,
@@ -265,6 +266,7 @@ export type Settings_Deserialize = {
 
 export type Settings_Serialize = {
 	provider: ProviderId,
+	theme: ThemePreference | null,
 	model: string,
 	gatewayUrl: string,
 	gatewayAuth: GatewayAuth,
@@ -300,6 +302,8 @@ export type Settings_Serialize = {
 };
 
 export type SpeechSensitivity = "default" | "high" | "low";
+
+export type ThemePreference = "system" | "light" | "dark";
 
 export type TranslationRegister = "auto" | "formal" | "casual" | "technical" | "broadcast";
 

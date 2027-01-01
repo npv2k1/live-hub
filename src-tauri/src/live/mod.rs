@@ -801,7 +801,7 @@ mod tests {
     #[ignore = "Requires explicit approval and a billable Gemini API key"]
     async fn live_synthetic_voice_fixture() -> Result<(), Box<dyn std::error::Error>> {
         use super::*;
-        let key = crate::credentials::key("io.github.npv2k1.livehub")?;
+        let key = std::env::var("GEMINI_API_KEY")?;
         let wav = include_bytes!("../../tests/hello-fixture.wav");
         let pcm = &wav[44..]; // generated PCM WAV, minimal fmt/data header
         let mut connection = Live::connect(&key, &Settings::default(), None)
