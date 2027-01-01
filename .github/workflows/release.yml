@@ -33,6 +33,7 @@ jobs:
       contents: write
     outputs:
       tag: ${{ steps.version.outputs.tag }}
+      commit: ${{ steps.tag.outputs.commit }}
       release_id: ${{ steps.release.outputs.id }}
       build: ${{ steps.release.outputs.build }}
     steps:
@@ -67,22 +68,33 @@ jobs:
           PY
 
       - name: Create or verify release tag
+        id: tag
         env:
           TAG: ${{ steps.version.outputs.tag }}
         run: |
           set -euo pipefail
           commit=$(git rev-parse HEAD)
           if git show-ref --verify --quiet "refs/tags/$TAG"; then
-            test "$(git rev-parse "$TAG^{commit}")" = "$commit" || {
-              echo "::error::Existing tag $TAG points to a different commit; refusing to move it."
-              exit 1
-            }
+            tagged=$(git rev-parse "$TAG^{commit}")
+            if [ "$tagged" != "$commit" ]; then
+              # A manual resume may use a newer workflow, but must build the
+              # original tagged code. Never retag a release.
+              if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] &&
+                 git merge-base --is-ancestor "$tagged" "$commit" &&
+                 git diff --quiet "$tagged" "$commit" -- . ':(exclude).github/workflows/release.yml'; then
+                commit=$tagged
+              else
+                echo "::error::Existing tag $TAG points to a different commit; refusing to move it."
+                exit 1
+              fi
+            fi
           else
             git -c user.name="github-actions[bot]" \
               -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
               tag -a "$TAG" "$commit" -m "LiveHub $TAG"
             git push origin "refs/tags/$TAG"
           fi
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
 
       - name: Prepare draft release
         id: release
@@ -91,18 +103,28 @@ jobs:
           TAG: ${{ steps.version.outputs.tag }}
         run: |
           set -euo pipefail
-          if gh release view "$TAG" --json isDraft --jq .isDraft > "$RUNNER_TEMP/livehub-draft"; then
-            if [ "$(cat "$RUNNER_TEMP/livehub-draft")" = false ]; then
+          # Get the existing draft or published release first. A failed API
+          # read must stop rather than attempt a duplicate creation.
+          existing=$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate \
+            --jq ".[] | select(.tag_name == \"$TAG\") | [.id, .draft] | @tsv")
+          if [ -n "$existing" ]; then
+            [[ "$existing" != *$'\n'* ]]
+            read -r id draft <<< "$existing"
+            if [ "$draft" = false ]; then
               echo "Release $TAG already published; no changes needed."
               echo "build=false" >> "$GITHUB_OUTPUT"
               exit 0
             fi
+            test "$draft" = true
           else
-            gh release create "$TAG" --verify-tag --draft --title "LiveHub $TAG" \
-              --generate-notes --notes "macOS (Apple Silicon) and Windows (x64) installers. macOS is ad-hoc signed, not notarized. CI builds and tests do not replace real-device audio and overlay checks."
+            # The create response carries its ID; don't depend on a list
+            # request immediately seeing the new draft.
+            id=$(gh api --method POST "repos/$GITHUB_REPOSITORY/releases" \
+              -f tag_name="$TAG" -f target_commitish="$(git rev-parse "$TAG^{commit}")" \
+              -f name="LiveHub $TAG" -F draft=true -F generate_release_notes=true \
+              -f body="macOS (Apple Silicon) and Windows (x64) installers. macOS is ad-hoc signed, not notarized. Windows installers are unsigned. CI builds and tests do not replace real-device audio and overlay checks." \
+              --jq .id)
           fi
-          id=$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate \
-            --jq ".[] | select(.tag_name == \"$TAG\" and .draft) | .id")
           [[ "$id" =~ ^[0-9]+$ ]]
           printf 'id=%s\nbuild=true\n' "$id" >> "$GITHUB_OUTPUT"
 
@@ -126,7 +148,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ needs.prepare.outputs.commit }}
 
       - uses: pnpm/action-setup@v4
         with:
@@ -183,15 +205,19 @@ jobs:
       - name: Verify installers and publish release
         env:
           GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
           TAG: ${{ needs.prepare.outputs.tag }}
+          RELEASE_ID: ${{ needs.prepare.outputs.release_id }}
         run: |
           set -euo pipefail
           version=${TAG#v}
-          gh release view "$TAG" --json assets | jq -e --arg v "$version" '
-            .assets as $a |
-            (any($a[]; .name == ("LiveHub_" + $v + "_aarch64.dmg") and .size > 0)) and
-            (any($a[]; .name == ("LiveHub_" + $v + "_x64-setup.exe") and .size > 0)) and
-            (any($a[]; (.name | startswith("LiveHub_" + $v + "_x64")) and (.name | endswith(".msi")) and .size > 0))
-          '
-          gh release edit "$TAG" --draft=false
+          endpoint="repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID"
+          gh api "$endpoint" > "$RUNNER_TEMP/livehub-release.json"
+          jq -e --arg v "$version" --arg tag "$TAG" '
+            .tag_name == $tag and (.assets as $a |
+            (any($a[]; .name == ("LiveHub_" + $v + "_aarch64.dmg") and .size > 0 and .state == "uploaded")) and
+            (any($a[]; .name == ("LiveHub_" + $v + "_x64-setup.exe") and .size > 0 and .state == "uploaded")) and
+            (any($a[]; (.name | startswith("LiveHub_" + $v + "_x64")) and (.name | endswith(".msi")) and .size > 0 and .state == "uploaded")))
+          ' "$RUNNER_TEMP/livehub-release.json"
+          if jq -e '.draft' "$RUNNER_TEMP/livehub-release.json" >/dev/null; then
+            gh api --method PATCH "$endpoint" -F draft=false --jq .html_url
+          fi
