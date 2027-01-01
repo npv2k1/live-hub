@@ -4,13 +4,113 @@ on:
   push:
     tags:
       - "v*"
+    branches: [main]
+    paths:
+      - package.json
+      - src-tauri/tauri.conf.json
+      - src-tauri/Cargo.toml
+      - Cargo.lock
+      - .github/workflows/release.yml
   workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version (e.g. 0.2.1)"
+        required: true
+        type: string
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: livehub-release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
+  prepare:
+    if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, 'chore(release):')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      release_id: ${{ steps.release.outputs.id }}
+      build: ${{ steps.release.outputs.build }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Validate release version
+        id: version
+        env:
+          REQUESTED_VERSION: ${{ inputs.version }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re, tomllib
+          from pathlib import Path
+
+          version = json.loads(Path("package.json").read_text())["version"]
+          assert re.fullmatch(r"\d+\.\d+\.\d+", version), "Expected a stable x.y.z version"
+          assert json.loads(Path("src-tauri/tauri.conf.json").read_text())["version"] == version
+          assert tomllib.loads(Path("src-tauri/Cargo.toml").read_text())["package"]["version"] == version
+          locked = tomllib.loads(Path("Cargo.lock").read_text())["package"]
+          assert [p["version"] for p in locked if p["name"] == "live-hub"] == [version]
+          tag = f"v{version}"
+          if os.environ["GITHUB_REF_TYPE"] == "tag":
+              assert os.environ["GITHUB_REF_NAME"] == tag, "Tag must match application version"
+          else:
+              assert os.environ["GITHUB_REF_NAME"] == "main", "Release from main only"
+              if os.environ["GITHUB_EVENT_NAME"] == "workflow_dispatch":
+                  assert os.environ["REQUESTED_VERSION"] == version, "Requested version must match main"
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              out.write(f"tag={tag}\n")
+          PY
+
+      - name: Create or verify release tag
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          set -euo pipefail
+          commit=$(git rev-parse HEAD)
+          if git show-ref --verify --quiet "refs/tags/$TAG"; then
+            test "$(git rev-parse "$TAG^{commit}")" = "$commit" || {
+              echo "::error::Existing tag $TAG points to a different commit; refusing to move it."
+              exit 1
+            }
+          else
+            git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              tag -a "$TAG" "$commit" -m "LiveHub $TAG"
+            git push origin "refs/tags/$TAG"
+          fi
+
+      - name: Prepare draft release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --json isDraft --jq .isDraft > "$RUNNER_TEMP/livehub-draft"; then
+            if [ "$(cat "$RUNNER_TEMP/livehub-draft")" = false ]; then
+              echo "Release $TAG already published; no changes needed."
+              echo "build=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          else
+            gh release create "$TAG" --verify-tag --draft --title "LiveHub $TAG" \
+              --generate-notes --notes "macOS (Apple Silicon) and Windows (x64) installers. macOS is ad-hoc signed, not notarized. CI builds and tests do not replace real-device audio and overlay checks."
+          fi
+          id=$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate \
+            --jq ".[] | select(.tag_name == \"$TAG\" and .draft) | .id")
+          [[ "$id" =~ ^[0-9]+$ ]]
+          printf 'id=%s\nbuild=true\n' "$id" >> "$GITHUB_OUTPUT"
+
   build:
+    needs: prepare
+    if: needs.prepare.outputs.build == 'true'
+    permissions:
+      contents: write
     strategy:
       fail-fast: false
       matrix:
@@ -25,6 +125,8 @@ jobs:
     runs-on: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
 
       - uses: pnpm/action-setup@v4
         with:
@@ -44,17 +146,19 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Frontend tests
+        run: pnpm test
+
+      - name: Rust tests
+        run: cargo test --workspace --locked
+
       - name: Build Tauri bundles
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           args: ${{ matrix.args }}
-          tagName: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
-          releaseName: LiveHub ${{ github.ref_name }}
-          releaseBody: "Automated release build for macOS (Apple Silicon) and Windows (x64)."
-          releaseDraft: true
-          prerelease: false
+          releaseId: ${{ needs.prepare.outputs.release_id }}
 
       - name: Upload bundle artifacts
         uses: actions/upload-artifact@v4
@@ -66,3 +170,28 @@ jobs:
             target/${{ matrix.rust_target }}/release/bundle/msi/*.msi
             target/${{ matrix.rust_target }}/release/bundle/nsis/*.exe
           if-no-files-found: warn
+
+  publish:
+    # A direct tag push retains the existing draft-review workflow.
+    # Explicit version-bump commits and manual runs publish after both builds.
+    needs: [prepare, build]
+    if: github.ref_type != 'tag' && needs.prepare.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Verify installers and publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          set -euo pipefail
+          version=${TAG#v}
+          gh release view "$TAG" --json assets | jq -e --arg v "$version" '
+            .assets as $a |
+            (any($a[]; .name == ("LiveHub_" + $v + "_aarch64.dmg") and .size > 0)) and
+            (any($a[]; .name == ("LiveHub_" + $v + "_x64-setup.exe") and .size > 0)) and
+            (any($a[]; (.name | startswith("LiveHub_" + $v + "_x64")) and (.name | endswith(".msi")) and .size > 0))
+          '
+          gh release edit "$TAG" --draft=false
