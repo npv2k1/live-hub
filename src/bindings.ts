@@ -51,7 +51,7 @@ export type AudioMetrics = {
 	underruns: number,
 };
 
-export type AudioMode = "dubOnly" | "background" | "original";
+export type AudioMode = "dubOnly" | "background" | "original" | "captionsOnly";
 
 export type Caption = Caption_Serialize | Caption_Deserialize;
 

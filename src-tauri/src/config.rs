@@ -11,6 +11,7 @@ pub enum AudioMode {
     DubOnly,
     Background,
     Original,
+    CaptionsOnly,
 }
 
 #[derive(Clone, Copy, Default, Deserialize, Serialize, Type, PartialEq, Eq, Debug)]
@@ -240,6 +241,18 @@ fn is_valid_bcp47(code: &str) -> bool {
 }
 
 impl Settings {
+    pub fn captions_only(&self) -> bool {
+        self.audio_mode == AudioMode::CaptionsOnly
+    }
+
+    pub fn capture_settings(&self) -> Self {
+        let mut capture = self.clone();
+        if self.captions_only() {
+            capture.audio_mode = AudioMode::Original;
+        }
+        capture
+    }
+
     pub fn credential_id(&self, app: &AppHandle) -> String {
         let id = &app.config().identifier;
         match self.provider {
@@ -431,6 +444,18 @@ mod tests {
         assert_eq!(settings.jitter_buffer_ms, 160);
         assert!((settings.background_gain - 0.15).abs() < 1e-6);
         assert!(settings.validate().is_ok());
+    }
+    #[test]
+    fn captions_only_keeps_original_capture_and_round_trips() {
+        let settings: Settings =
+            serde_json::from_str(r#"{"audioMode":"captionsOnly","outputTranscription":false}"#)
+                .unwrap();
+        assert!(settings.captions_only());
+        assert_eq!(settings.capture_settings().audio_mode, AudioMode::Original);
+        assert_eq!(settings.audio_mode, AudioMode::CaptionsOnly);
+        let saved = serde_json::to_value(settings).unwrap();
+        assert_eq!(saved["audioMode"], "captionsOnly");
+        assert!(!Settings::default().captions_only());
     }
     #[test]
     fn settings_are_validated_before_persisting() {

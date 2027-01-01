@@ -1,0 +1,36 @@
+html.caption-overlay,
+html.caption-overlay body,
+html.caption-overlay #root {
+	background: transparent;
+	margin: 0;
+	width: 100%;
+	height: 100%;
+	overflow: hidden;
+	pointer-events: none;
+}
+
+html.caption-overlay #root {
+	display: flex;
+	align-items: flex-end;
+	justify-content: center;
+	padding: 6px 12px;
+	box-sizing: border-box;
+}
+
+.caption-overlay-text {
+	font-family: system-ui, sans-serif;
+	font-size: clamp(20px, 3.4vw, 36px);
+	font-weight: 600;
+	line-height: 1.25;
+	text-align: center;
+	color: #fff;
+	background: rgba(0, 0, 0, 0.66);
+	text-shadow: 0 1px 3px #000;
+	border-radius: 10px;
+	padding: 8px 16px;
+	overflow-wrap: anywhere;
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 3;
+	overflow: hidden;
+}

@@ -190,5 +190,7 @@ export function audioModeShortLabel(mode: AudioMode): string {
 			return "Dịch + nền gốc";
 		case "original":
 			return "Gốc + dịch";
+		case "captionsOnly":
+			return "Chỉ phụ đề";
 	}
 }

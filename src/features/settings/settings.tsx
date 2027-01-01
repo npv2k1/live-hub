@@ -10,7 +10,7 @@ import type {
 	TranslationRegister,
 } from "../../bindings";
 import { Switch } from "../../components/ui/switch";
-import { IS_MAC } from "../../lib/platform";
+import { IS_MAC, IS_WINDOWS } from "../../lib/platform";
 import {
 	GEMINI_LANGUAGES,
 	GEMINI_VOICES,
@@ -261,8 +261,10 @@ export function GeminiSettingsSection({
 						<span className="apple-r-sub apple-code">outputTranscription</span>
 					</span>
 					<Switch
-						checked={value.outputTranscription}
-						disabled={disabled}
+						checked={
+							value.audioMode === "captionsOnly" || value.outputTranscription
+						}
+						disabled={disabled || value.audioMode === "captionsOnly"}
 						ariaLabel="Chép bản dịch"
 						onChange={(next) => change({ ...value, outputTranscription: next })}
 					/>
@@ -319,7 +321,7 @@ export function AudioSettingsSection({
 						<select
 							className="apple-pop"
 							aria-label="Thiết bị đầu ra"
-							disabled={disabled}
+							disabled={disabled || value.audioMode === "captionsOnly"}
 							value={value.outputDevice ?? ""}
 							onChange={(e) =>
 								change({ ...value, outputDevice: e.target.value || null })
@@ -353,11 +355,13 @@ export function AudioSettingsSection({
 				<div className="apple-r">
 					<span className="apple-r-label">
 						Chế độ âm thanh
-						{!IS_MAC && value.audioMode !== "original" && (
-							<span className="apple-r-sub warn">
-								Windows hiện hỗ trợ chế độ Gốc + dịch qua WASAPI loopback.
-							</span>
-						)}
+						{!IS_MAC &&
+							value.audioMode !== "original" &&
+							value.audioMode !== "captionsOnly" && (
+								<span className="apple-r-sub warn">
+									Windows hỗ trợ Gốc + dịch hoặc Chỉ phụ đề qua WASAPI loopback.
+								</span>
+							)}
 					</span>
 					<select
 						className="apple-pop"
@@ -371,6 +375,9 @@ export function AudioSettingsSection({
 						<option value="dubOnly">Chỉ tiếng dịch</option>
 						<option value="background">Tiếng dịch + nền gốc</option>
 						<option value="original">Gốc + dịch</option>
+						{IS_WINDOWS && (
+							<option value="captionsOnly">Chỉ phụ đề (giữ tiếng gốc)</option>
+						)}
 					</select>
 				</div>
 				<div className="apple-r">
@@ -389,7 +396,7 @@ export function AudioSettingsSection({
 							min="0"
 							max="1"
 							step="0.05"
-							disabled={disabled}
+							disabled={disabled || value.audioMode === "captionsOnly"}
 							value={value.gain ?? 0.85}
 							style={{ flex: 1, accentColor: "var(--kb)" }}
 							onChange={(e) =>

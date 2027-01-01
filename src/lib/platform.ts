@@ -3,6 +3,7 @@ const platform =
 		? navigator.platform || navigator.userAgent
 		: "";
 
+export const IS_WINDOWS = /Win/i.test(platform);
 export const IS_MAC = /Mac|iPhone|iPad|iPod/i.test(platform);
 export const MOD_KEY = IS_MAC ? "⌘" : "Ctrl+";
 export const KEYCHAIN_NAME = IS_MAC
