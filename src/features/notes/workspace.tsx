@@ -30,7 +30,7 @@ import {
 	type Settings_Serialize,
 } from "../../bindings";
 import { errorText, value } from "../../ipc";
-import { MOD_KEY } from "../../lib/platform";
+import { IS_WINDOWS, MOD_KEY } from "../../lib/platform";
 import {
 	audioModeShortLabel,
 	languageShortLabel,
@@ -164,6 +164,8 @@ export function NoteWorkspace({
 	onReconnect,
 	onToggleSession,
 	onModeChange,
+	onToggleCaptions,
+	canToggleCaptions,
 	onOpenSettings,
 	onOpenLogs,
 	onToggleTheme,
@@ -191,6 +193,8 @@ export function NoteWorkspace({
 	onReconnect: () => void;
 	onToggleSession: () => void;
 	onModeChange: (mode: SessionMode) => void;
+	onToggleCaptions: () => void;
+	canToggleCaptions: boolean;
 	onOpenSettings: () => void;
 	onOpenLogs: () => void;
 	onToggleTheme: () => void;
@@ -509,7 +513,10 @@ export function NoteWorkspace({
 							{mode !== "record" && <LevelMeter db={inputDb} />}
 							{status.latencyMs != null && (
 								<span className="toolbar-latency">
-									Độ trễ {status.latencyMs} ms
+									{currentSettings.audioMode === "captionsOnly"
+										? "Phụ đề đầu tiên"
+										: "Độ trễ"}{" "}
+									{status.latencyMs} ms
 								</span>
 							)}
 						</>
@@ -531,6 +538,21 @@ export function NoteWorkspace({
 						<option value="translateRecord">Dịch + ghi âm</option>
 						<option value="record">Chỉ ghi âm</option>
 					</select>
+
+					{IS_WINDOWS && mode !== "record" && (
+						<button
+							type="button"
+							className="apple-pop"
+							aria-pressed={currentSettings.audioMode === "captionsOnly"}
+							disabled={!canToggleCaptions || anyActive || pending}
+							title="Dừng phiên trước khi đổi chế độ"
+							onClick={onToggleCaptions}
+						>
+							{currentSettings.audioMode === "captionsOnly"
+								? "✓ Chỉ phụ đề"
+								: "Chỉ phụ đề"}
+						</button>
+					)}
 
 					{status.phase === "reconnecting" && (
 						<button
@@ -845,7 +867,11 @@ export function NoteWorkspace({
 							<div className="insp-section-title">Kết nối</div>
 							<div className="apple-grp">
 								<div className="apple-r compact">
-									<span>Độ trễ</span>
+									<span>
+										{currentSettings.audioMode === "captionsOnly"
+											? "Phụ đề đầu tiên"
+											: "Độ trễ"}
+									</span>
 									<span className="mono">
 										{status.latencyMs != null ? `${status.latencyMs} ms` : "—"}
 									</span>
@@ -904,6 +930,7 @@ export function NoteWorkspace({
 									step="0.05"
 									className="insp-slider"
 									value={liveGain}
+									disabled={currentSettings.audioMode === "captionsOnly"}
 									onChange={(e) => onLiveGain(Number(e.target.value))}
 								/>
 							</div>

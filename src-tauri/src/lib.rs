@@ -6,6 +6,8 @@ mod error;
 mod events;
 mod live;
 mod notes;
+mod output_policy;
+mod overlay;
 mod playback;
 mod providers;
 mod recording;
@@ -13,7 +15,7 @@ mod request_log;
 mod session;
 
 use std::sync::Arc;
-use tauri::Wry;
+use tauri::{Manager, Wry};
 use tauri_specta::{collect_commands, collect_events, Builder};
 
 fn bindings() -> Builder<Wry> {
@@ -70,7 +72,13 @@ pub fn run() {
         .invoke_handler(ipc.invoke_handler())
         .setup(move |app| {
             ipc.mount_events(app);
+            crate::overlay::initialize(app.handle());
             Ok(())
+        })
+        .on_window_event(|window, event| {
+            if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
+                crate::overlay::close(window.app_handle());
+            }
         })
         .run(tauri::generate_context!())
     {

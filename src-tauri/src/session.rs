@@ -149,8 +149,15 @@ impl Sessions {
         if slot.as_ref().is_some_and(|job| !job.task.is_finished()) {
             return Err(AppError::Busy);
         }
-        let settings = config::load(&app)?;
+        let mut settings = config::load(&app)?;
         settings.validate()?;
+        if mode != SessionMode::Record && settings.captions_only() {
+            if !cfg!(target_os = "windows") {
+                return Err(AppError::Unsupported);
+            }
+            settings.output_transcription = true;
+            crate::overlay::show(&app)?;
+        }
         let live_gain = Arc::new(Mutex::new(None));
         let reconnect_now = Arc::new(Notify::new());
         let ctx = Context {
@@ -168,6 +175,7 @@ impl Sessions {
             if let Ok(mut guard) = ctx.live_gain.lock() {
                 *guard = None;
             }
+            crate::overlay::hide(&ctx.app);
             match result {
                 Err(e) if !ctx.stop.is_cancelled() || matches!(e, AppError::Recording) => {
                     ctx.failure(e)
@@ -200,6 +208,7 @@ impl Sessions {
         if !job.task.is_finished() {
             ctx.change(Phase::Stopping, None, None, None);
         }
+        crate::overlay::hide(&ctx.app);
         ctx.stop.cancel();
         if timeout(Duration::from_millis(850), &mut job.task)
             .await
@@ -231,18 +240,25 @@ async fn run(ctx: &Context, mut settings: Settings, mode: SessionMode) -> Result
             return Ok(());
         };
         let key = zeroize::Zeroizing::new(key.map_err(|_| AppError::MissingKey)??);
-        let player = Player::open(
-            settings.output_device.as_deref(),
-            settings.gain,
-            settings.playback_delay_ms,
-            settings.jitter_buffer_ms,
-        )?;
-        if let Ok(mut guard) = ctx.live_gain.lock() {
+        let player = crate::output_policy::open_player(settings.captions_only(), || {
+            Player::open(
+                settings.output_device.as_deref(),
+                settings.gain,
+                settings.playback_delay_ms,
+                settings.jitter_buffer_ms,
+            )
+        })?;
+        if let (Some(player), Ok(mut guard)) = (&player, ctx.live_gain.lock()) {
             *guard = Some(player.gain_handle());
         }
         Some((key, player))
     };
-    let Some(capture) = ctx.stop.run_until_cancelled(audio::open(&settings)).await else {
+    let capture_settings = settings.capture_settings();
+    let Some(capture) = ctx
+        .stop
+        .run_until_cancelled(audio::open(&capture_settings))
+        .await
+    else {
         return Ok(());
     };
     let capture = capture?;
@@ -379,7 +395,7 @@ async fn supervise(
     settings: &Settings,
     key: &str,
     capture: &dyn AudioSource,
-    player: &mut Player,
+    player: &mut Option<Player>,
     note: &mut crate::notes::Writer,
 ) -> Result<(), AppError> {
     let mut resume: Option<String> = None;
@@ -613,7 +629,7 @@ async fn relay(
     key: &str,
     live: Live,
     capture: &dyn AudioSource,
-    player: &mut Player,
+    player: &mut Option<Player>,
     resume: &mut Option<String>,
     note: &mut crate::notes::Writer,
     last_latency: &mut Option<u32>,
@@ -747,7 +763,7 @@ async fn relay(
                 }
                 if last_metrics.elapsed() >= Duration::from_millis(120) {
                     last_metrics = Instant::now();
-                    let (buffered_ms, underruns) = player.metrics();
+                    let (buffered_ms, underruns) = player.as_ref().map_or((0, 0), Player::metrics);
                     let out_db = if last_out_at.elapsed() > Duration::from_millis(350) {
                         -60.0
                     } else {
@@ -781,10 +797,12 @@ async fn relay(
                         for event in parsed {
                             match event {
                                 Event::Audio(samples) => {
+                                    // A caption-only session never opens a device or queues translated PCM.
+                                    let Some(player) = player.as_mut() else { continue; };
                                     let elapsed = first_sent.map(|t| {
                                         t.elapsed().as_millis().min(u32::MAX as u128) as u32
                                     });
-                                    if !latency_recorded {
+                                    if !latency_recorded && elapsed.is_some() {
                                         *last_latency = elapsed;
                                         ctx.change(Phase::Live, elapsed, None, None);
                                         latency_recorded = true;
@@ -812,6 +830,15 @@ async fn relay(
                                     player.push(&samples)?;
                                 }
                                 Event::Text(mut caption) => {
+                                    if settings.captions_only() && !latency_recorded
+                                        && crate::output_policy::is_translated_caption(caption.source, caption.turn_end, &caption.text) {
+                                        if let Some(first) = first_sent {
+                                            let elapsed = Some(first.elapsed().as_millis().min(u32::MAX as u128) as u32);
+                                            *last_latency = elapsed;
+                                            latency_recorded = true;
+                                            ctx.change(Phase::Live, elapsed, None, None);
+                                        }
+                                    }
                                     caption.offset_ms = Some(note.elapsed_ms());
                                     note.append(&caption)?;
                                     if caption.emit(&ctx.app).is_err() {
@@ -852,13 +879,17 @@ async fn relay(
                                 }
                                 Event::ResetPlayback => {
                                     if settings.interrupt_playback {
-                                        player.clear();
+                                        if let Some(player) = player.as_mut() {
+                                            player.clear();
+                                        }
                                     }
                                     ctx.log(NewLogEntry {
                                         session_id: session_id.to_owned(),
                                         direction: LogDirection::Down,
                                         kind: "interrupted",
-                                        summary: if settings.interrupt_playback {
+                                        summary: if settings.captions_only() {
+                                            "Nguồn nói chen · chỉ phụ đề".into()
+                                        } else if settings.interrupt_playback {
                                             "Nguồn nói chen · đã cắt tiếng dịch".into()
                                         } else {
                                             "Nguồn nói chen · giữ nguyên tiếng dịch".into()
@@ -957,10 +988,12 @@ async fn relay(
                         for event in parsed {
                             match event {
                                 Event::Audio(samples) => {
+                                    // A caption-only session never opens a device or queues translated PCM.
+                                    let Some(player) = player.as_mut() else { continue; };
                                     let elapsed = first_sent.map(|t| {
                                         t.elapsed().as_millis().min(u32::MAX as u128) as u32
                                     });
-                                    if !latency_recorded {
+                                    if !latency_recorded && elapsed.is_some() {
                                         *last_latency = elapsed;
                                         ctx.change(Phase::Live, elapsed, None, None);
                                         latency_recorded = true;
@@ -985,6 +1018,15 @@ async fn relay(
                                     player.push(&samples)?;
                                 }
                                 Event::Text(mut caption) => {
+                                    if settings.captions_only() && !latency_recorded
+                                        && crate::output_policy::is_translated_caption(caption.source, caption.turn_end, &caption.text) {
+                                        if let Some(first) = first_sent {
+                                            let elapsed = Some(first.elapsed().as_millis().min(u32::MAX as u128) as u32);
+                                            *last_latency = elapsed;
+                                            latency_recorded = true;
+                                            ctx.change(Phase::Live, elapsed, None, None);
+                                        }
+                                    }
                                     caption.offset_ms = Some(note.elapsed_ms());
                                     note.append(&caption)?;
                                     if caption.emit(&ctx.app).is_err() {
@@ -1022,13 +1064,17 @@ async fn relay(
                                 }
                                 Event::ResetPlayback => {
                                     if settings.interrupt_playback {
-                                        player.clear();
+                                        if let Some(player) = player.as_mut() {
+                                            player.clear();
+                                        }
                                     }
                                     ctx.log(NewLogEntry {
                                         session_id: session_id.to_owned(),
                                         direction: LogDirection::Down,
                                         kind: "interrupted",
-                                        summary: if settings.interrupt_playback {
+                                        summary: if settings.captions_only() {
+                                            "Nguồn nói chen · chỉ phụ đề".into()
+                                        } else if settings.interrupt_playback {
                                             "Nguồn nói chen · đã cắt tiếng dịch".into()
                                         } else {
                                             "Nguồn nói chen · giữ nguyên tiếng dịch".into()

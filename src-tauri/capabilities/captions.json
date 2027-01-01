@@ -1,0 +1,5 @@
+{
+  "identifier": "captions",
+  "windows": ["captions"],
+  "permissions": ["core:event:allow-listen", "core:event:allow-unlisten"]
+}

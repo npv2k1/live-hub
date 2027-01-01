@@ -120,3 +120,19 @@ Contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) before
 ## License
 
 Released under the [MIT License](LICENSE).
+
+### Chế độ Chỉ phụ đề (Windows)
+
+Ở màn hình chính, bật **Chỉ phụ đề** trước khi bắt đầu phiên dịch (hoặc chọn
+trong Settings → Chế độ âm thanh). LiveHub giữ nguyên tiếng hệ thống qua
+WASAPI loopback, tiếp tục nhận bản dịch và lưu note nhưng không mở thiết bị
+phát tiếng dịch. Phụ đề được đặt gần đáy màn hình đang chứa cửa sổ LiveHub,
+trên các ứng dụng khác và không nhận chuột hay focus. Dừng phiên để đổi chế
+độ hoặc ẩn lớp phụ đề. Chế độ vẫn sử dụng các giao thức dịch hiện có; không
+ngụ ý provider chỉ gửi văn bản hoặc giảm phí API.
+
+Kiểm tra Windows thủ công: mở ứng dụng phát âm thanh và một cửa sổ khác;
+bật Chỉ phụ đề, bắt đầu dịch, xác nhận tiếng gốc vẫn nghe được và không có
+tiếng dịch; di chuyển con trỏ lên vùng phụ đề, thử bấm nút/nhập chữ ở ứng dụng
+bên dưới; dừng và xác nhận overlay biến mất. Chuyển về Gốc + dịch và chạy
+lại để kiểm tra đường phát tiếng dịch không bị thay đổi.

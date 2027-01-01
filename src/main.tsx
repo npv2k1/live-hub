@@ -4,6 +4,8 @@ import {
 	useQuery,
 	useQueryClient,
 } from "@tanstack/react-query";
+import { isTauri } from "@tauri-apps/api/core";
+import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Toaster, toast } from "sonner";
@@ -24,6 +26,7 @@ import {
 	SettingsWorkspace,
 	type ThemePreference,
 } from "./features/settings/workspace";
+import { CaptionOverlay } from "./features/subtitles/overlay";
 import { empty, replay } from "./features/subtitles/transcript";
 import { detail, errorText, value } from "./ipc";
 import { isPrimaryMod } from "./lib/platform";
@@ -293,6 +296,26 @@ function App() {
 		}
 	}
 
+	async function toggleCaptions() {
+		if (active || pending || !settings.data) return;
+		setPending(true);
+		try {
+			const next: Settings_Serialize = {
+				...settings.data,
+				audioMode:
+					settings.data.audioMode === "captionsOnly"
+						? "original"
+						: "captionsOnly",
+			};
+			await value(commands.setSettings(next));
+			client.setQueryData(["settings"], next);
+		} catch (e) {
+			toast.error(errorText(e));
+		} finally {
+			setPending(false);
+		}
+	}
+
 	async function deleteNote(id: string) {
 		try {
 			await value(commands.deleteNote(id));
@@ -375,6 +398,8 @@ function App() {
 					onReconnect={handleReconnectNow}
 					onToggleSession={() => void toggleSession()}
 					onModeChange={setMode}
+					onToggleCaptions={() => void toggleCaptions()}
+					canToggleCaptions={!!settings.data}
 					onOpenSettings={() => setView("settings")}
 					onOpenLogs={() => setView("logs")}
 					onToggleTheme={toggleTheme}
@@ -418,9 +443,15 @@ function App() {
 }
 
 const root = document.getElementById("root");
-if (root)
+if (root) {
+	const isOverlay = isTauri() && getCurrentWebviewWindow().label === "captions";
 	createRoot(root).render(
-		<QueryClientProvider client={new QueryClient()}>
-			<App />
-		</QueryClientProvider>,
+		isOverlay ? (
+			<CaptionOverlay />
+		) : (
+			<QueryClientProvider client={new QueryClient()}>
+				<App />
+			</QueryClientProvider>
+		),
 	);
+}
